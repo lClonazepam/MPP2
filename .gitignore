@@ -361,3 +361,35 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Project-local CMake and vcpkg artifacts
+CMakeUserPresets.json
+CMakeCache.txt
+CMakeFiles/
+build/
+cmake-build-*/
+**/cmake_install.cmake
+**/install_manifest.txt
+.ninja_deps
+.ninja_log
+build.ninja
+mianfests/vcpkg_installed/
+**/vcpkg_installed/
+vcpkg_installed/
+
+# Local runtime/browser profiles generated while debugging
+chrome-debug-profile/
+chrome-debug-profile*/
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# C/C++ binaries that should be produced under ignored build folders
+*.exe
+*.dll
+*.lib
+*.a
+*.so
+*.dylib

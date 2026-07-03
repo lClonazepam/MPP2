@@ -47,10 +47,14 @@ const Menu editmenu({ "1.Edit chromepath", "2.Edit website of ai", "3.Edit port"
 const Options chromepathoption("chromepath", "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\"", "chromepath", "X:\\xxx\\xxx\\chrome.exe", "chrome.exe", 'c');
 const Options websiteoption("website", "https://grok.com", "website", "https://xxxx.com", "http", 'w');
 const Options portoption("port", "9222", "port", "9222", "9222", 'p');
-std::string chromePath = "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\"";//default chrome path
-std::string website = "https://grok.com";//default website
-std::string port = "9222";//default port
-std::string syscommand = chromePath + " --remote -debugging -port=" + port + " --user-data-dir = %TEMP% \\chrome-debug-profile--new-window " + website;
+std::string chromePath = "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\"";
+std::string website = "https://grok.com";
+std::string port = "9222";
+std::string userDataDir = ".\\chrome-debug-profile";
+std::string syscommand = chromePath +
+" --remote-debugging-port=" + port +
+" --user-data-dir=\"" + userDataDir + "\"" +
+" --new-window " + website;
 
 int main() {
 	system(syscommand.c_str());
