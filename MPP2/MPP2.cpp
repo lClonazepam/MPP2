@@ -7,6 +7,8 @@
 #include <boost/asio.hpp>
 #include <boost/beast/core.hpp>
 #include <nlohmann/json.hpp>
+#include <windows.h>
+#include <map>
 
 namespace beast = boost::beast;
 namespace http = beast::http;
@@ -14,6 +16,9 @@ namespace websocket = beast::websocket;
 namespace net = boost::asio;
 using tcp = net::ip::tcp;
 using json = nlohmann::json;
+net::io_context ioc;
+tcp::resolver resolver(ioc);
+beast::tcp_stream http_stream(ioc);
 
 class Options {
 public:
@@ -33,6 +38,7 @@ public:
 };
 
 int receivekey();
+void launchChrome();
 void edit(Options option);
 void inputmenu(const Menu& menunow, int& selectmenu);
 void manager(int& select, const int& recentmenu);
@@ -41,36 +47,106 @@ void modelB();
 void modelC();
 void Editmodel();
 void selectmenufunc(const Menu& menunow);
+std::string getresponse();
 
 const Menu mainmenu({ "1.Groupchat mode","2.Assemblyline mode","3.Hierarchical Supervisor-Worker Mode","4.Help","5.Edit","6.Exit" }, 0);
 const Menu editmenu({ "1.Edit chromepath", "2.Edit website of ai", "3.Edit port","4.Back to main menu" }, 1);
-const Options chromepathoption("chromepath", "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\"", "chromepath", "X:\\xxx\\xxx\\chrome.exe", "chrome.exe", 'c');
-const Options websiteoption("website", "https://grok.com", "website", "https://xxxx.com", "http", 'w');
+const Options chromepathoption("chromepath", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "chromepath", "X:\\xxx\\xxx\\chrome.exe", "chrome.exe", 'c');
+const Options websiteoption("website", "https://deepseek.com", "website", "https://xxxx.com", "http", 'w');
 const Options portoption("port", "9222", "port", "9222", "9222", 'p');
-std::string chromePath = "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\"";
-std::string website = "https://grok.com";
+std::string chromePath = R"(C:\Program Files\Google\Chrome\Application\chrome.exe)";
+std::string website = "https://deepseek.com";
 std::string port = "9222";
 std::string userDataDir = ".\\chrome-debug-profile";
-std::string syscommand = chromePath +
-" --remote-debugging-port=" + port +
-" --user-data-dir=\"" + userDataDir + "\"" +
-" --new-window " + website;
+std::map<std::string,std::string> URLmap;//front URL match debug URL
+int id = 1;//chrome id
 
 int main() {
-	system(syscommand.c_str());
-	net::io_context ioc;
-	tcp::resolver resolver(ioc);
-	beast::tcp_stream http_stream(ioc);
+	launchChrome();
+	std::cout << "chromePath: [" << chromePath << "]" << std::endl;
 	try {
-		auto endpoint = resolver.resolve("localhost", port);
+		auto endpoint = resolver.resolve("127.0.0.1", port);
 		http_stream.connect(endpoint);
 	}
 	catch (...) {
 		std::cout << "Failed to connect to the specified port. Please check if the port is correct and if the Chrome browser is running." << std::endl;
 		return 0;
 	}
+	std::string res_json = getresponse();
 	std::cout << "The chrome has already opened.\nPlease make sure you are ready to begin:You need open all of pages that you need and close those you don't need it." << std::endl;
 	system("pause");
+	auto pages = nlohmann::json::parse(res_json);
+	std::string new_localserver = "localhost:" + port;
+	for (const auto& page : pages) {
+		if (page.contains("url") && page["url"].is_string()) {
+			std::string url = page["url"].get<std::string>();
+			if (page.contains("webSocketDebuggerUrl") && page["webSocketDebuggerUrl"].is_string()) {
+				std::string debuggerurl = page["webSocketDebuggerUrl"].get<std::string>();
+				int num = 5 + new_localserver.length();
+				debuggerurl.erase(debuggerurl.begin(), debuggerurl.begin() + num);//divide
+				URLmap[url] = debuggerurl; ///match
+			}
+			else {
+				std::cout << "Didn't find debuggerurl." << std::endl;
+				return 0;
+			}
+		}
+		else {
+			std::cout << "Didn't find any URL! It seems like you haven't opened any website.\nPlease try again." << std::endl;
+			return 0;
+		}
+	}
+	websocket::stream<net::ip::tcp::socket> ws(std::move(http_stream.socket()));
+	if (ws.next_layer().is_open()) {
+		std::cout << "Socket transferred to Websocket stream successfully!" << std::endl;
+		for (std::map<std::string, std::string>::iterator urlmapchecker = URLmap.begin();urlmapchecker != URLmap.end();++urlmapchecker) {
+			try {
+				ws.handshake(new_localserver, urlmapchecker->second);
+				ws.text(true);
+				json request;
+				request["id"] = id;
+				request["method"] = "Runtime.evaluate";
+				request["params"]["expression"] = "document.documentElement.outerHTML";
+				request["params"]["returnByValue"] = true;
+				ws.write(net::buffer(request.dump()));
+				beast::flat_buffer buffer;
+				ws.read(buffer);
+				std::string html_json = beast::buffers_to_string(buffer.data());
+				auto html_res = json::parse(html_json);
+				if (html_res.contains("error")) {
+					std::cerr << "CDP error:\n" << html_res["error"]["message"] << std::endl;
+					return 0;
+				}
+				if (html_res.contains("result") && html_res["result"].contains("result")) {
+					std::string html = html_res["result"]["result"]["value"].get<std::string>();
+					//TEST
+					std::ofstream out_html("savehtmltest.html", std::ios::binary);
+					out_html << html;
+					break;
+					if (!out_html.good()) {
+						std::cerr << "Error occurred while writing to file!" << std::endl;
+						return 0;
+					}
+					//TEST
+				}
+				else {
+					std::cerr << "Unexceppted result." << std::endl;
+					return 0;
+				}
+			}
+			catch (beast::system_error const&e) {
+				std::cerr << "Failed to finish handshake,because " <<e.what()<< std::endl;
+				return 0;
+			}
+			std::cout << "Websocket handshake succeeded!" << std::endl;
+		}
+	}//wait for update
+	else {
+		std::cout << "Socket failed to transferred to Websocket stream." << std::endl;
+		return 0;
+	}
+	system("pause");
+	system("cls");
 	selectmenufunc(mainmenu);
 	return 0;
 }
@@ -223,16 +299,77 @@ void edit(Options option) {
 			website = changeresult;//Update
 		}
 		else if (option.optionchecker == "c") {
-			chromePath = "'" + changeresult + "'";//Update
+			chromePath =changeresult;//Update
 		}
 		else {
 			port = changeresult;//Update
 		}
 			std::cout << "The "<<option.optionname<<" has been changed to : " << changeresult << " successfully!" << std::endl;
 	}
-	else if (choose != 'n'||choose != 'N') {
+	else if (choose != 'n'&& choose != 'N') {
 		std::cout << "Invalid input. The "<<option.optionname<<" will not be changed." << std::endl;
 		selectmenufunc(editmenu);
 	}
 	system("pause");
+}
+
+void launchChrome() {
+	char tempPath[MAX_PATH];
+	DWORD len = GetEnvironmentVariable("TEMP", tempPath, MAX_PATH);
+	userDataDir = (len > 0 && len < MAX_PATH) ? std::string(tempPath) + "\\chrome-debug-profile" : "C:\\temp\\chrome-debug-profile";
+
+	std::string cmd = "\"" + chromePath + "\" --remote-debugging-port=" + port +
+		" --user-data-dir=\"" + userDataDir + "\"" +
+		" --new-window " + website;
+	std::vector<char> cmdLine(cmd.begin(), cmd.end());
+	cmdLine.push_back('\0');
+
+	STARTUPINFO si = { sizeof(STARTUPINFO) };
+	PROCESS_INFORMATION pi = {};
+	if (CreateProcess(
+		NULL,
+		cmdLine.data(),
+		NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) {
+		CloseHandle(pi.hProcess);
+		CloseHandle(pi.hThread);
+	}
+	else {
+		std::cout << "Failed to start. Error code：" << GetLastError() << std::endl;
+		return;
+	}
+
+	for (int i = 0; i < 50; ++i) {
+		net::io_context ioc;
+		tcp::resolver resolver(ioc);
+		beast::tcp_stream stream(ioc);
+		beast::error_code ec;
+		auto endpoints = resolver.resolve("127.0.0.1", port, ec);
+		if (!ec) {
+			stream.connect(endpoints, ec);
+			if (!ec) {
+				std::cout << "Chrome launched successfully and TCP connection established.\n";
+				return;
+			}
+		}
+		Sleep(200);
+	}
+
+	std::cout << "Chrome launched, but TCP connection was not established." << std::endl;
+}
+
+std::string getresponse() {
+	http::request<http::string_body> req{ http::verb::get, "/json", 11 };
+	req.set(http::field::host, "localhost:9222");
+	req.set(http::field::user_agent, "Boost-Beest");
+	http::write(http_stream, req);
+	beast::flat_buffer buffer;
+	http::response<http::string_body> res;
+	http::read(http_stream, buffer, res);
+	if (res.result_int() != 200) {
+		std::cout << "The Chrome didn't response." << std::endl;
+	}
+	else {
+		std::string json_text = res.body();
+		return json_text;
+	}
 }
