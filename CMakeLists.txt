@@ -6,7 +6,22 @@ if (POLICY CMP0141)
     set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<IF:$<AND:$<C_COMPILER_ID:MSVC>,$<CXX_COMPILER_ID:MSVC>>,$<$<CONFIG:Debug,RelWithDebInfo>:EditAndContinue>,$<$<CONFIG:Debug,RelWithDebInfo>:ProgramDatabase>>")
 endif()
 
-project("MPP2")
+set(MPP2_VCPKG_ROOT "$ENV{VCPKG_ROOT}")
+if (MPP2_VCPKG_ROOT STREQUAL "")
+    set(MPP2_VCPKG_ROOT "D:/vcpkg")
+endif()
 
-# 包含子项目
+if (NOT DEFINED CMAKE_TOOLCHAIN_FILE AND EXISTS "${MPP2_VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake")
+    set(CMAKE_TOOLCHAIN_FILE "${MPP2_VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake" CACHE FILEPATH "Vcpkg toolchain file")
+endif()
+
+if (NOT DEFINED VCPKG_TARGET_TRIPLET)
+    set(VCPKG_TARGET_TRIPLET "x64-windows" CACHE STRING "Vcpkg target triplet")
+endif()
+
+project(MPP2 LANGUAGES CXX)
+
+find_package(Boost CONFIG REQUIRED)
+find_package(nlohmann_json CONFIG REQUIRED)
+
 add_subdirectory("MPP2")
